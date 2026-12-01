@@ -106,7 +106,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import PageTitle from '@/components/Global/PageTitle';
 import Search from '@/components/Global/Search';
 import StatusIcon from '@/components/Global/StatusIcon';
@@ -135,7 +135,38 @@ const {
   clearSelectedRows,
 } = useTableSelection();
 
-const { data: sensorsData, isLoading, isFetching } = useSensors();
+const { data: sensorsData, isLoading, isFetching, refetch } = useSensors();
+
+// NTUB_SENSOR_AUTO_REFRESH_V1
+// Schedule the next refresh after completion; never overlap our own requests.
+const sensorRefreshIntervalMs = 3000;
+let sensorRefreshTimer;
+let sensorRefreshStopped = false;
+
+async function refreshSensorsPeriodically() {
+  if (sensorRefreshStopped) return;
+  try {
+    if (!isFetching.value && !document.hidden) {
+      await refetch();
+    }
+  } catch (error) {
+    console.warn('Sensor refresh failed:', error);
+  } finally {
+    if (!sensorRefreshStopped) {
+      sensorRefreshTimer = window.setTimeout(
+        refreshSensorsPeriodically,
+        sensorRefreshIntervalMs,
+      );
+    }
+  }
+}
+
+onMounted(() => {
+  sensorRefreshTimer = window.setTimeout(
+    refreshSensorsPeriodically,
+    sensorRefreshIntervalMs,
+  );
+});
 
 const searchFilter = ref('');
 const searchTotalFilteredRows = ref(0);
@@ -209,7 +240,10 @@ const filteredRows = computed(() => {
     : filteredSensors.value.length;
 });
 
-const isBusy = computed(() => isLoading.value || isFetching.value);
+// Keep existing rows visible, but show loading on an empty first load.
+const isBusy = computed(
+  () => isLoading.value || (isFetching.value && !sensorsData.value?.length),
+);
 
 function onFilterChange({ activeFilters: filters }) {
   activeFilters.value = filters;
@@ -254,7 +288,7 @@ function healthStatusIcon(status) {
 
 // Watch loading state and control loading bar
 watch(
-  () => isLoading.value || isFetching.value,
+  () => isBusy.value,
   (loading) => {
     if (loading) {
       startLoader();
@@ -266,6 +300,10 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  sensorRefreshStopped = true;
+  if (sensorRefreshTimer !== undefined) {
+    window.clearTimeout(sensorRefreshTimer);
+  }
   hideLoader();
 });
 </script>

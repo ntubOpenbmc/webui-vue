@@ -100,6 +100,7 @@ async function fetchSubResourcesFromParent<T>(
   canExpand: boolean,
   queryClient: ReturnType<typeof useQueryClient>,
   queryKey: unknown[],
+  publishIncremental: boolean,
 ): Promise<T[]> {
   const subResourcePath = `${parentUri}/${subResourceName}`;
 
@@ -111,10 +112,12 @@ async function fetchSubResourcesFromParent<T>(
       }>(`${subResourcePath}?$expand=.($levels=1)`);
 
       if (data.Members && Array.isArray(data.Members)) {
-        queryClient.setQueryData(queryKey, (oldData: T[] = []) => [
-          ...oldData,
-          ...(data.Members || []),
-        ]);
+        if (publishIncremental) {
+          queryClient.setQueryData(queryKey, (oldData: T[] = []) => [
+            ...oldData,
+            ...(data.Members || []),
+          ]);
+        }
         return data.Members;
       }
     }
@@ -132,10 +135,12 @@ async function fetchSubResourcesFromParent<T>(
       async (member: CollectionMember) => {
         try {
           const { data: memberData } = await api.get<T>(member['@odata.id']);
-          queryClient.setQueryData(queryKey, (oldData: T[] = []) => [
-            ...oldData,
-            memberData,
-          ]);
+          if (publishIncremental) {
+            queryClient.setQueryData(queryKey, (oldData: T[] = []) => [
+              ...oldData,
+              memberData,
+            ]);
+          }
           return memberData;
         } catch (error) {
           console.error(`Error fetching ${member['@odata.id']}:`, error);
@@ -203,7 +208,14 @@ async function fetchAllSubResources<T>(
   queryClient: ReturnType<typeof useQueryClient>,
   queryKey: unknown[],
 ): Promise<T[]> {
-  queryClient.setQueryData(queryKey, []);
+  // NTUB_KEEP_SENSOR_ROWS_DURING_REFRESH_V1
+  // Incremental results are useful on the first load. During a refresh,
+  // retain existing rows until the query returns the fresh full result.
+  const cachedData = queryClient.getQueryData<T[]>(queryKey);
+  const publishIncremental = !cachedData || cachedData.length === 0;
+  if (publishIncremental) {
+    queryClient.setQueryData(queryKey, []);
+  }
 
   const fetchPromises = parentUris.map((parentUri) =>
     fetchSubResourcesFromParent<T>(
@@ -212,6 +224,7 @@ async function fetchAllSubResources<T>(
       canExpand,
       queryClient,
       queryKey,
+      publishIncremental,
     ).catch((error) => {
       // Return empty array on failure but track the error
       console.error(
