@@ -21,6 +21,7 @@ const AssemblyStore = {
           Name,
           Location,
           LocationIndicatorActive,
+          Status,
         } = assembly;
         return {
           id: MemberId,
@@ -31,6 +32,8 @@ const AssemblyStore = {
           name: Name,
           locationNumber: Location?.PartLocation?.ServiceLabel,
           identifyLed: LocationIndicatorActive,
+          health: Status?.Health ?? 'Unknown',
+          resourceState: Status?.State ?? 'Unknown',
           uri: assembly['@odata.id'],
         };
       });

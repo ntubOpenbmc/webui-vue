@@ -112,6 +112,18 @@ export default {
           sortable: true,
         },
         {
+          key: 'health',
+          label: 'Health',
+          formatter: this.dataFormatter,
+          sortable: true,
+        },
+        {
+          key: 'resourceState',
+          label: 'State',
+          formatter: this.dataFormatter,
+          sortable: true,
+        },
+        {
           key: 'identifyLed',
           label: i18n.global.t('pageInventory.table.identifyLed'),
           formatter: this.dataFormatter,
